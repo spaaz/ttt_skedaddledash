@@ -345,7 +345,9 @@ local function CleansePlayer(ply, originalPos)
     
     --Wintershowl
     ply:SetNW2Float("IceStaffSlow", 0)
-    ply:SetMaterial("")
+	if ply:GetMaterial() ~= "ttt_pack_a_punch/pap_camo" then
+		ply:SetMaterial("")
+	end
     ply:StopParticles()
 
     if ply.RestoreSpeed then
@@ -842,6 +844,49 @@ local function ApplyLandingPhase(ply, targetPos)
     end)
 end
 
+local function IsHandWeapon(wep)
+    local class = string.lower(wep:GetClass() or "")
+    
+    -- Multilingual keywords for hands/fists/melee
+    local keywords = {
+        -- English
+        "claw", "fist", "push", "slap", "hand", "punch", "unarmed", "glove",
+        -- French
+        "griffe", "poing", "pousser", "gifle", "main", "patte", "gants",
+        -- German
+        "klaue", "faust", "schieben", "ohrfeige", "pfote"
+    }
+
+    for _, kw in ipairs(keywords) do
+        if string.find(class, kw, 1, true) then
+            return true
+        end
+    end
+
+    return false
+end
+
+local function ShouldKeepWeapon(wep)
+    if not IsValid(wep) then return false end
+	
+	local holdType = wep.HoldType or wep:GetHoldType()
+	local isHand = IsHandWeapon(wep)
+
+	if isHand and holdType and (holdType == "fist" or holdType == "normal" or holdType == "melee") and (not wep.AllowDrop) then
+        return true
+    end
+
+    -- Role-specific starting equipment (controlled by ConVar)
+    if GetConVar("ttt_skedaddledash_keep_role_items"):GetBool() then
+		
+        if wep.Category and wep.Category == WEAPON_CATEGORY_ROLE then
+            return true
+        end
+    end
+
+    return false
+end
+
 local function DropAndSpinItems(ply)
     -- Base position lifted up to chest/head height to prevent ground clipping
     local basePos = ply:GetPos() + Vector(0, 0, 50)
@@ -851,7 +896,7 @@ local function DropAndSpinItems(ply)
     local spinAxis = ply:GetRight()
 
     for _, wep in ipairs(ply:GetWeapons()) do
-        if IsValid(wep) and wep.AllowDrop ~= false then
+        if IsValid(wep) and not ShouldKeepWeapon(wep) and wep.AllowDrop ~= false then
             local class = wep:GetClass()
             
             ply:StripWeapon(class)
@@ -918,21 +963,15 @@ local function ExecuteSkedaddledash(ply)
 	
 	CleansePlayer(ply, trueOriginPos)
 	
-	if TTT2 then
-		for _, wep in ipairs(ply:GetWeapons()) do
-			if IsValid(wep) then
-				-- Optional: check if weapon should be stripped (e.g. keep holstered base hands)
-				if wep:GetClass() ~= "weapon_ttt_unarmed" then
-					ply:StripWeapon(wep:GetClass())
-				end
-			end
+	for _, wep in ipairs(ply:GetWeapons()) do
+		if IsValid(wep) and not ShouldKeepWeapon(wep) then
+			ply:StripWeapon(wep:GetClass())
 		end
-	else
-		ply:StripWeapons()
 	end
-    ply:StripAmmo()
 
-    ply:Give("weapon_ttt_unarmed")
+	if (not ply:HasWeapon("weapon_ttt_unarmed")) and isTTT then
+		ply:Give("weapon_ttt_unarmed")
+	end
     ply:SetVelocity(-ply:GetVelocity())
     ply:SetMaxHealth(maxHP)
     ply:SetHealth(currentHP)
