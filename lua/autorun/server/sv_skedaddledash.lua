@@ -907,7 +907,11 @@ local function ExecuteSkedaddledash(ply)
     local targetPos = FindFurthestValidPos(ply)
     local currentHP = ply:Health()
     local maxHP = ply:GetMaxHealth()
-    local currentCredits = ply:GetCredits() or 0
+	local isTTT = engine.ActiveGamemode() == "terrortown"
+	
+	if isTTT then
+		local currentCredits = ply:GetCredits() or 0
+	end
     
     -- Drop and trigger spin state on dropped items
     DropAndSpinItems(ply)
@@ -932,7 +936,10 @@ local function ExecuteSkedaddledash(ply)
     ply:SetVelocity(-ply:GetVelocity())
     ply:SetMaxHealth(maxHP)
     ply:SetHealth(currentHP)
-    ply:SetCredits(currentCredits)
+	
+	if isTTT then
+		ply:SetCredits(currentCredits)
+	end
 
     ApplyLandingPhase(ply, targetPos)
 
@@ -982,8 +989,15 @@ net.Receive("SkedaddledashStartCast", function(len, ply)
         net.Send(ply)
         return
     end
+	
+	local isTTT = engine.ActiveGamemode() == "terrortown"
+	local sandboxHasCooldown = GetConVar("skedaddledash_sandbox_has_cooldown"):GetBool()
 
-    local cooldown = GetConVar("ttt_skedaddledash_cooldown"):GetFloat()
+	local cooldown = 0
+	if isTTT or sandboxHasCooldown then
+		cooldown = GetConVar("ttt_skedaddledash_cooldown"):GetFloat()
+	end
+	
     ply:SetNWFloat("SkedaddledashNextUse", CurTime() + cooldown)
 
     local curPos = ply:GetPos()

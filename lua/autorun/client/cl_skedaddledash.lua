@@ -86,33 +86,63 @@ end)
 
 hook.Add("HUDPaint", "SkedaddledashHud", function()
 	ply = ply or LocalPlayer()
-	if ply:GetNWBool("HasSkedaddledash", false) and ply:HasEquipmentItem(EQUIP_SKEDADDLEDASH) and (not TTT2) then
+	
+	local isTTT = engine.ActiveGamemode() == "terrortown"
+	local hasEquip = (not isTTT) or (ply.HasEquipmentItem and ply:HasEquipmentItem(EQUIP_SKEDADDLEDASH or -1))
+	
+	if ply:GetNWBool("HasSkedaddledash", false) and hasEquip and (not TTT2) then
 		surface.SetMaterial(hudMaterial)
 		surface.SetDrawColor(255, 255, 255, 255)
 		surface.DrawTexturedRect(20, yCoordinate, 64, 64)
 		
 		local nextUse = ply:GetNWFloat("SkedaddledashNextUse", 0)
-		local remaining = math.max(0, nextUse + blinkTime - CurTime())
+		
+		local activeBlinkTime = blinkTime
+		local activeBlinkNum = blinkNum
+		
+		cooldownTime = GetConVar("ttt_skedaddledash_cooldown"):GetFloat()
+		
+		if cooldownTime < 10 then
+			activeBlinkTime = 0.5
+			activeBlinkNum = 1
+		end
+		
+		local remaining = math.max(0, nextUse + activeBlinkTime - CurTime())
 		
 		surface.SetMaterial(hudOverlayMaterial)
 		
-		if remaining > blinkTime then
+		local sandboxHasCooldown = GetConVar("skedaddledash_sandbox_has_cooldown"):GetBool()
+		
+		
+		if not isTTT and not sandboxHasCooldown then
+			cooldownTime = 0
+		end
+		
+		if cooldownTime <= 0 then
+			surface.DrawTexturedRect(20, yCoordinate, 64, 64)
+			return
+		end
+		
+		
+		
+		if remaining > activeBlinkTime then		
 			
-			cooldownTime = cooldownTime or GetConVar("ttt_skedaddledash_cooldown"):GetFloat()
-			
-			local cooldownLeftText = tostring(math.max(0, math.ceil(remaining - blinkTime)))
-			local currentW = startPixel + math.floor((pixelW * (1 - ((remaining - blinkTime)/math.max(0.001,cooldownTime)))))
+			local currentW = startPixel + math.floor((pixelW * (1 - ((remaining - activeBlinkTime)/math.max(0.001,cooldownTime)))))
 			local currentUVEnd = currentW/64
 
 			surface.DrawTexturedRectUV(20, yCoordinate, currentW, 64, 0, 0, currentUVEnd, 1)
-			draw.SimpleTextOutlined(cooldownLeftText, "Trebuchet32", 52, yCoordinate + 32, Color(255, 127, 127, 192), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 2, Color(0, 0, 0, 255))			
+			
+			if cooldownTime >= 10 then
+				local cooldownLeftText = tostring(math.max(0, math.ceil(remaining - activeBlinkTime)))
+				draw.SimpleTextOutlined(cooldownLeftText, "Trebuchet32", 52, yCoordinate + 32, Color(255, 127, 127, 192), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER, 2, Color(0, 0, 0, 255))		
+			end
 		else
 		
 			surface.DrawTexturedRect(20, yCoordinate, 64, 64)
 			
-			if (remaining > 0) and (remaining < blinkTime) then
+			if (remaining > 0) and (remaining < activeBlinkTime) then
 				
-				local blinkValue = triangleWave(remaining/blinkTime,blinkNum)
+				local blinkValue = triangleWave(remaining/activeBlinkTime,activeBlinkNum)
 				local alfa = math.floor(255 * blinkValue)
 				
 				surface.SetMaterial(hudBlinkMaterial)

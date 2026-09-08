@@ -3,11 +3,14 @@ if SERVER then
 	AddCSLuaFile()
 end
 
-CreateConVar("ttt_skedaddledash_cooldown", "90", bit.bor(FCVAR_REPLICATED, FCVAR_ARCHIVE), "Cooldown duration in seconds for Skedaddledash ability.", 10, 300)
+CreateConVar("ttt_skedaddledash_cooldown", "90", bit.bor(FCVAR_REPLICATED, FCVAR_ARCHIVE), "Cooldown duration in seconds for Skedaddledash ability.", 0, 300)
 CreateConVar("ttt_skedaddledash_traitor", 1, bit.bor(FCVAR_REPLICATED, FCVAR_ARCHIVE), "If traitors can buy the skedaddledash", 0, 1)
 CreateConVar("ttt_skedaddledash_detective", 1, bit.bor(FCVAR_REPLICATED, FCVAR_ARCHIVE), "If detectives can buy the skedaddledash", 0, 1)
+CreateConVar("skedaddledash_sandbox_has_cooldown", "0", bit.bor(FCVAR_REPLICATED, FCVAR_ARCHIVE), "If 1, Skedaddledash uses the normal cooldown in Sandbox/non-TTT gamemodes. If 0, cooldown is disabled outside TTT.", 0, 1)
 
-if TTT2 then return end
+local isTTT =  engine.ActiveGamemode() == "terrortown"
+
+if TTT2 or (not isTTT) then return end
 
 local function RegisterSkedaddledashEquipment()
 	EQUIP_SKEDADDLEDASH = EQUIP_SKEDADDLEDASH or ( GenerateNewEquipmentID and GenerateNewEquipmentID() ) or 131072
