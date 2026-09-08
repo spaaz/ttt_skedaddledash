@@ -231,7 +231,7 @@ end
 
 hook.Add("CreateMove", "SkedaddledashKeyDetector", function(cmd)
     ply = ply or LocalPlayer()
-    if not IsValid(ply) or not ply:Alive() or ply:IsSpec() then return end
+    if not IsValid(ply) or not ply:Alive() or ply:Team() == TEAM_SPECTATOR then return end
 
     if ply:GetNWBool("SkedaddledashIsLanding", false) then
         if not isLanding then

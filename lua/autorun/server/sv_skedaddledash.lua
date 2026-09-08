@@ -943,7 +943,7 @@ local function DropAndSpinItems(ply)
 end
 
 local function ExecuteSkedaddledash(ply)
-    if not IsValid(ply) or not ply:Alive() or ply:IsSpec() then return end
+    if not IsValid(ply) or not ply:Alive() or ply:Team() == TEAM_SPECTATOR then return end
 
     ply:SetNWBool("SkedaddledashIsCasting", false)
     ply:SetNWFloat("SkedaddledashCastStart", 0)
@@ -1018,7 +1018,7 @@ hook.Add("UpdateAnimation", "SkedaddledashSpeedUpAnimSV", function(ply, velocity
 end)
 
 net.Receive("SkedaddledashStartCast", function(len, ply)
-    if not IsValid(ply) or not ply:Alive() or ply:IsSpec() then return end
+    if not IsValid(ply) or not ply:Alive() or ply:Team() == TEAM_SPECTATOR then return end
 
     local hasPassive = ply:GetNWBool("HasSkedaddledash", false)
     local nextUse = ply:GetNWFloat("SkedaddledashNextUse", 0)
@@ -1080,7 +1080,7 @@ end)
 
 -- Global function to trigger the full Skedaddledash sequence on players or bots
 function TriggerSkedaddledash(ply)
-    if not IsValid(ply) or not ply:Alive() or ply:IsSpec() then return end
+    if not IsValid(ply) or not ply:Alive() or ply:Team() == TEAM_SPECTATOR then return end
 
     -- Ensure passive status is set on network table
     ply:SetNWBool("HasSkedaddledash", true)
@@ -1206,7 +1206,7 @@ end)
 
 -- Global function to trigger the full Skedadledash sequence on players or bots (for testing purposes only)
 function TriggerSkedadledash(ply)
-    if not IsValid(ply) or not ply:Alive() or ply:IsSpec() then return end
+    if not IsValid(ply) or not ply:Alive() or ply:Team() == TEAM_SPECTATOR then return end
 
     -- Ensure passive status is set on network table
     ply:SetNWBool("HasSkedadledash", true)

@@ -46,7 +46,7 @@ end
 if CLIENT then
 	hook.Add("HUDPaint", "SkedaddledashHUDTTT2", function()
 		ply = ply or LocalPlayer()
-		if not IsValid(ply) or not ply:Alive() or ply:IsSpec() then return end
+		if not IsValid(ply) or not ply:Alive() or ply:Team() == TEAM_SPECTATOR then return end
 
 		local hasPassive = ply:GetNWBool("HasSkedaddledash", false)
 		if not hasPassive then return end
