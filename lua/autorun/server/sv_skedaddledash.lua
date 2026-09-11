@@ -953,9 +953,10 @@ local function ExecuteSkedaddledash(ply)
     local currentHP = ply:Health()
     local maxHP = ply:GetMaxHealth()
 	local isTTT = engine.ActiveGamemode() == "terrortown"
+	local currentCredits = 0
 	
 	if isTTT then
-		local currentCredits = ply:GetCredits() or 0
+		currentCredits = ply:GetCredits() or 0
 	end
     
     -- Drop and trigger spin state on dropped items
