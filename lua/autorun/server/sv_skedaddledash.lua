@@ -237,24 +237,63 @@ local function FindFurthestValidPos(ply)
         return plyPos:DistToSqr(a) > plyPos:DistToSqr(b)
     end)
 
-    local maxChecks = 25
-    local checksDone = 0
+    local distThresholdSq = 1000 * 1000
+    local farCandidates = {}
+    for _, pos in ipairs(candidatePositions) do
+        if plyPos:DistToSqr(pos) >= distThresholdSq then
+            table.insert(farCandidates, pos)
+        end
+    end
 
-    for _, rawPos in ipairs(candidatePositions) do
+    local poolToTest = {}
+
+    if #farCandidates >= 50 then
+        local count = #farCandidates
+        local tier1Count = math.floor(count * 0.25)
+        local tier2Count = math.floor(count * 0.5)
+        local tier3Count = math.floor(count * 0.75)
+
+        local sourcePool = {}
+        if tier1Count >= 50 then
+            for i = 1, tier1Count do table.insert(sourcePool, farCandidates[i]) end
+        elseif tier2Count >= 50 then
+            for i = 1, tier2Count do table.insert(sourcePool, farCandidates[i]) end
+        elseif tier3Count >= 50 then
+            for i = 1, tier3Count do table.insert(sourcePool, farCandidates[i]) end
+        else
+            sourcePool = farCandidates
+        end
+
+        -- Randomly pick 50 from the chosen source pool using Fisher-Yates shuffle
+        local shuffled = table.Copy(sourcePool)
+        for i = #shuffled, 2, -1 do
+            local j = math.random(i)
+            shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+        end
+
+        for i = 1, math.min(50, #shuffled) do
+            table.insert(poolToTest, shuffled[i])
+        end
+    end
 	
+	table.Add( poolToTest, candidatePositions)
+
+    for _, rawPos in ipairs(poolToTest) do
         local floorTr = util.TraceHull({
             start = rawPos + Vector(0, 0, 32),
-            endpos = rawPos - Vector(0, 0, 64),
+            endpos = rawPos - Vector(0, 0, 200),
             mins = mins,
             maxs = maxs,
             mask = MASK_PLAYERSOLID,
             filter = ply
         })
-
-        local floorPos = floorTr.Hit and floorTr.HitPos or rawPos
-        local checkPos = floorPos + Vector(0, 0, 10)
 		
-		if checkPos.z < (LowestSpawnZ - 600) then -- this is just to check if a location isn't well below the actual map
+		if not floorTr.Hit then continue end
+
+        local floorPos = floorTr.HitPos
+        local checkPos = floorPos + Vector(0, 0, 10)
+        
+        if checkPos.z < (LowestSpawnZ - 600) then 
             continue 
         end
 
@@ -263,37 +302,34 @@ local function FindFurthestValidPos(ply)
             endpos = checkPos,
             mins = mins,
             maxs = maxs,
+            mask = MASK_PLAYERSOLID,
             filter = ply
         })
 
-        checksDone = checksDone + 1
-
         if not hullTr.StartSolid then
-            -- 1. Check point contents & surface material at the floor position
             local pointContents = util.PointContents(checkPos)
             local isWater = (bit.band(pointContents, CONTENTS_WATER) ~= 0) 
                          or (bit.band(pointContents, CONTENTS_SLIME) ~= 0) 
-                         or (floorTr.MatType == MAT_WATER)
 
-            -- 2. Scan player bounding box at floor position for trigger_hurt or func_water
             local isHazard = false
             for _, hazardEnt in ipairs(ents.FindInBox(checkPos + mins, checkPos + maxs)) do
                 if IsValid(hazardEnt) then
                     local cls = hazardEnt:GetClass()
-                    if cls == "trigger_hurt" or cls == "func_water" then
-                        isHazard = true
-                        break
+                    if cls == "trigger_hurt" or cls == "trigger_waterydeath" then
+						local isDisabled = hazardEnt:GetInternalVariable("m_bDisabled") == true
+                        
+                        if not isDisabled then
+                            isHazard = true
+                            break
+                        end
                     end
                 end
             end
 
-            -- 3. Return the furthest valid floor position
             if not isWater and not isHazard then
                 return floorPos
             end
         end
-
-        if checksDone >= maxChecks then break end
     end
 
     return plyPos
