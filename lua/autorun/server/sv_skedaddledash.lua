@@ -187,6 +187,15 @@ hook.Add("EntityTakeDamage", "SkedaddledashSharkTrapImmunity", function(target, 
     end
 end)
 
+--Moonball position workaround
+hook.Add("Think", "MoonballCleansePositionLock", function()
+    for _, v in ipairs(player.GetAll()) do
+        if v.__moonCleanseLocked then
+            v.moonpos = v:GetPos()
+        end
+    end
+end)
+
 -- dance gun Immunity (random music)
 hook.Add("EntityTakeDamage", "Skedaddledash_DanceGunGracePeriod", function(target, dmginfo)
     if not IsValid(target) or not target:IsPlayer() then return end
@@ -222,7 +231,7 @@ hook.Add("OnEntityCreated", "SkedaddledashCleanSharkEntity", function(ent)
         end
     end)
 end)
-
+	
 local function FindFurthestValidPos(ply)
     local plyPos = ply:GetPos()
     local mins, maxs = ply:OBBMins(), ply:OBBMaxs()
@@ -277,6 +286,25 @@ local function FindFurthestValidPos(ply)
     end
 	
 	table.Add( poolToTest, candidatePositions)
+	
+	local function traceFilter(ent)
+		if not IsValid(ent) then return true end
+		
+		local cGroup = ent:GetCollisionGroup()
+		if cGroup == COLLISION_GROUP_WEAPON 
+			or cGroup == COLLISION_GROUP_DEBRIS 
+			or cGroup == COLLISION_GROUP_INTERACTIVE 
+			or ent:IsWeapon() 
+			or ent:GetClass():StartWith("item_") then
+			return false
+		end
+		
+		if ent == ply then
+			return false
+		end
+
+		return true
+	end
 
     for _, rawPos in ipairs(poolToTest) do
         local floorTr = util.TraceHull({
@@ -285,7 +313,7 @@ local function FindFurthestValidPos(ply)
             mins = mins,
             maxs = maxs,
             mask = MASK_PLAYERSOLID,
-            filter = ply
+            filter = traceFilter
         })
 		
 		if not floorTr.Hit then continue end
@@ -303,7 +331,7 @@ local function FindFurthestValidPos(ply)
             mins = mins,
             maxs = maxs,
             mask = MASK_PLAYERSOLID,
-            filter = ply
+            filter = traceFilter
         })
 
         if not hullTr.StartSolid then
@@ -461,27 +489,56 @@ local function CleansePlayer(ply, originalPos)
 	if ply:GetNWBool("TTTPAPGroovitronThirdPerson", false) then
 		ply:SetNWBool("TTTPAPGroovitronThirdPerson", false)
 	end
+	
+	--Moonball
+	if ply.CurrentlyRagdolled or IsValid(ply.moonragdoll) then
+		
+		local hfTime = GetConVar("moonball_ragdoll_head_fast_time"):GetInt()
+		local hsTime = GetConVar("moonball_ragdoll_head_slow_time"):GetInt()
+		local lfTime = GetConVar("moonball_ragdoll_legs_fast_time"):GetInt()
+		local lsTime = GetConVar("moonball_ragdoll_legs_slow_time"):GetInt()
+		local delay = math.max( hfTime, hsTime, lfTime, lsTime)
+		
+		ply.__moonCleanseLocked = true
+        timer.Create("MoonCleanseLock_" .. ply:EntIndex(), delay, 1, function()
+            if IsValid(ply) then
+                ply.__moonCleanseLocked = false
+            end
+        end)
+		
+        MOONBALL.UnRagdoll(ply)		
+        ply.tazeimmune = false
+		
+    end
+	
+	--Yeti
+	if ply:GetMaterial() == "effects/freeze_overlayeffect01" then
+        
+        ply:SetMaterial("")
+        
+        for _, timerName in ipairs(timer.GetTable()) do
+            if string.startswith(_, "RdmtYetiClubFreeze_") and string.endwith(_, "_" .. ply:SteamID64()) then
+                timer.Remove(_)
+            end
+        end
+    end
 
 	--Cannibal
 	if ply.TTTCannibalEaten then
 		local sID64 = ply:SteamID64()
 
-		-- 1. Stop the digestion timer
 		timer.Remove("TTTCannibalDigestion_" .. sID64)
 
-		-- 2. Clear state properties safely
 		if ply.ClearProperty then
 			ply:ClearProperty("TTTCannibalEaten")
 		else
 			ply.TTTCannibalEaten = nil
 		end
 
-		-- 3. Detach from the Cannibal and reset spectator state
 		ply:SetParent(nil)
 		ply:SpectateEntity(nil)
 		ply:UnSpectate()
 
-		-- 4. Restore player rendering and view models
 		ply:SetNoDraw(false)
 		ply:DrawViewModel(true)
 		ply:DrawWorldModel(true)
@@ -489,14 +546,13 @@ local function CleansePlayer(ply, originalPos)
 			ply.hat:SetNoDraw(false)
 		end
 
-		-- 5. Wipe stored weapon backup if present
 		if CANNIBAL and CANNIBAL.playerWeapons then
 			CANNIBAL.playerWeapons[sID64] = nil
 		end
 
 	end
 	
-	--eagle flight
+	--Eagle Flight
 	if istable(efrn) then
 		for i, ragdoll in ipairs(efrn) do
 			if (IsValid(ragdoll)) and (IsValid(ragdoll.Owner)) and ragdoll.Owner == ply then
@@ -505,84 +561,102 @@ local function CleansePlayer(ply, originalPos)
 		end
 	end
 	
-	--Spectator / Disguise Cleanse
-	local specTarget = ply:GetObserverTarget()
-	local specMode = ply:GetObserverMode()
+	--Pusher
+    if ply.PushTime then
+        ply.PushTime = nil
+    end
 
-	-- Prop Disguiser Active
-	if ply:GetNWBool("PD_Disguised") then
-		timer.Remove(ply:SteamID() .. "_DisguiseTime")
-		ply:SetNWBool("PD_Disguised", false)
-		ply:SetNWFloat("PD_TimeLeft", 0)
+    if ply.WakeTime or IsValid(ply.PushRagdoll) then
+        local health, armor = ply:Health(), ply:Armor()
+        local ragpos = IsValid(ply.PushRagdoll) and ply.PushRagdoll:GetPos() or ply:GetPos()
 
-		if IsValid(ply.DisguisedProp) then
-			ply.DisguisedProp.IsADisguise = false
-			ply.DisguisedProp:Remove()
-		end
-		ply.DisguisedProp = nil
+        if IsValid(ply.PushRagdoll) then
+            ply.PushRagdoll:Remove()
+        end
 
-		local wep = ply:GetWeapon("weapon_ttt_propdisguiser") -- or active weapon
-		if IsValid(wep) then
-			wep:SetNWBool("PD_WepDisguised", false)
-		end
-	end
+        if ply.PushWeapons then
+            for _, wepClass in ipairs(ply.PushWeapons) do
+                ply:Give(wepClass)
+            end
+            ply.PushWeapons = nil
+        end
 
-	-- Exit Spectate Mode
-	if ply:GetObserverMode() ~= OBS_MODE_NONE and (not  ply.PAPPlayerTrapperTrapped) then
-		if IsValid(specTarget) and specTarget:GetClass() == "prop_ragdoll" and specMode == OBS_MODE_CHASE then
-			specTarget:Remove()
-		end
+        ply.WakeTime = nil
+    end
 
-		-- RE-ENTRY & REINSTATEMENT
-		local savedEquipment = ply:GetEquipmentItems()
-		
-		ply.noClear = true
-		ply:SetParent(nil)
-		ply:UnSpectate()
-		ply:Spawn()
-		ply:SetNWBool("HasSkedaddledash", true)
+    -- Boxer
+    if ply:GetNWBool("BoxerKnockedOut", false) then
+        local boxerRagdoll = ply:GetNWEntity("BoxerRagdoll", nil)
+        
+        ply:SetNWBool("BoxerKnockedOut", false)
+        ply:SetNWInt("BoxerKnockoutEndTime", 0)
+        ply:SetNWEntity("BoxerRagdoll", nil)
 
-		timer.Simple(0.1, function()
-			if IsValid(ply) then
-				ply.noClear = nil
-				if ply:Alive() then
-					-- Restore Equipment across TTT2 / CR-TTT / Vanilla
-					if savedEquipment then
-						if TTT2 then
-							if istable(savedEquipment) then
-								for item, state in pairs(savedEquipment) do
-									if state == true then ply:GiveEquipmentItem(item) end
-								end
-							end
-						elseif CR_VERSION and istable(savedEquipment) then
-							for item, state in pairs(savedEquipment) do
-								if state == true and isnumber(item) then
-									ply:AddEquipmentItem(item)
-								elseif isnumber(state) then
-									ply:AddEquipmentItem(state)
-								elseif isstring(state) or isstring(item) then
-									local equipName = isstring(state) and state or item
-									if ply.GiveEquipmentItem then
-										ply:GiveEquipmentItem(equipName)
-									end
-								end
-							end
-						elseif isnumber(savedEquipment) and savedEquipment > 0 then
-							ply:AddEquipmentItem(savedEquipment)
-						end
-					end
-				end
-			end
-		end)
-	end
+        if IsValid(boxerRagdoll) then
+            boxerRagdoll:Remove()
+        end
+
+        if timer.Exists("BoxerKnockout_" .. ply:SteamID64()) then
+            timer.Remove("BoxerKnockout_" .. ply:SteamID64())
+        end
+    end
+
+    -- Prop Disguiser
+    if ply:GetNWBool("PD_Disguised") then
+        timer.Remove(ply:SteamID() .. "_DisguiseTime")
+        ply:SetNWBool("PD_Disguised", false)
+        ply:SetNWFloat("PD_TimeLeft", 0)
+
+        if IsValid(ply.DisguisedProp) then
+            ply.DisguisedProp.IsADisguise = false
+            ply.DisguisedProp:Remove()
+        end
+        ply.DisguisedProp = nil
+
+        local wep = ply:GetWeapon("weapon_ttt_propdisguiser")
+        if IsValid(wep) then
+            wep:SetNWBool("PD_WepDisguised", false)
+        end
+    end
 	
-	--Random Grav Nade
-	if timer.Exists("TTTPAPRandomGravNade" .. ply:SteamID64()) then 
-		timer.Destroy("TTTPAPRandomGravNade" .. ply:SteamID64())
-		ply:SetGravity(1)
-	end
+	--Lasso
+	if ply:GetNWBool("LassoRagdolled", false) or IsValid(ply.lassoRagdoll) then
+        local rag = ply.lassoRagdoll
+        if IsValid(rag) then
+            rag:Remove()
+        end
+
+        ply:SetNWBool("LassoRagdolled", false)
+        ply:SetNWEntity("LassoViewRagdoll", NULL)
+
+        ply:SetParent(nil)
+        ply:SetMoveType(ply.lassoOldMoveType or MOVETYPE_WALK)
+        ply:SetCollisionGroup(ply.lassoOldCollisionGroup or COLLISION_GROUP_PLAYER)
+
+        ply:SetNoDraw(false)
+        ply:DrawShadow(true)
+
+        if ply.lassoStoredWeapons then
+            for _, stored in ipairs(ply.lassoStoredWeapons) do
+                if stored.class then
+                    local wep = ply:Give(stored.class)
+                    if IsValid(wep) then
+                        if stored.clip1 ~= nil then wep:SetClip1(stored.clip1) end
+                        if stored.clip2 ~= nil then wep:SetClip2(stored.clip2) end
+                    end
+                end
+            end
+            ply.lassoStoredWeapons = nil
+        end
+
+        ply.lassoRagdoll = nil
+        ply.lassoOldMoveType = nil
+        ply.lassoOldCollisionGroup = nil
+        ply.lassoOldPos = nil
+
+    end
     
-    --Player Trapper (There's a lot I don't understand, since I got a lot of help from AI, especially on this next bit. I think it uses voodoo)
+    --Player Trapper
     if ply.PAPPlayerTrapperTrapped then
         ply.PAPCleansing = true
 
@@ -753,7 +827,6 @@ local function CleansePlayer(ply, originalPos)
         end
 
         -- Fully release the Skedaddledash user/bot
-        ply:UnSpectate()
         ply:DrawViewModel(true)
         ply:DrawWorldModel(true)
         ply.PAPPlayerTrapperTrapped = false
@@ -761,15 +834,75 @@ local function CleansePlayer(ply, originalPos)
         ply.PAPPlayerTrapperNewGun = nil
         ply.PAPCleansing = nil
 
-        if ply:Alive() then
-            ply:Spawn()
-        end
     end
+	
+	--Unified Spectate / Ragdoll Re-entry
+    local specTarget = ply:GetObserverTarget()
+    local specMode = ply:GetObserverMode()
+
+    if specMode ~= OBS_MODE_NONE then
+        if IsValid(specTarget) and specTarget:GetClass() == "prop_ragdoll" and specMode == OBS_MODE_CHASE then
+            specTarget:Remove()
+        end
+
+        local savedEquipment = ply:GetEquipmentItems()
+        local health = ply:Health()
+        local armor = ply:Armor()
+
+        ply.noClear = true
+        ply:SetParent(nil)
+        ply:UnSpectate()
+        ply:Spawn()
+        
+        ply:SetHealth(math.max(health, 1))
+        ply:SetArmor(armor)
+        ply:SetNWBool("HasSkedaddledash", true)
+
+        timer.Simple(0.1, function()
+            if IsValid(ply) then
+                ply.noClear = nil
+                if ply:Alive() and savedEquipment then
+                    if TTT2 then
+                        if istable(savedEquipment) then
+                            for item, state in pairs(savedEquipment) do
+                                if state == true then ply:GiveEquipmentItem(item) end
+                            end
+                        end
+                    elseif CR_VERSION and istable(savedEquipment) then
+                        for item, state in pairs(savedEquipment) do
+                            if state == true and isnumber(item) then
+                                ply:AddEquipmentItem(item)
+                            elseif isnumber(state) then
+                                ply:AddEquipmentItem(state)
+                            elseif isstring(state) or isstring(item) then
+                                local equipName = isstring(state) and state or item
+                                if ply.GiveEquipmentItem then
+                                    ply:GiveEquipmentItem(equipName)
+                                end
+                            end
+                        end
+                    elseif isnumber(savedEquipment) and savedEquipment > 0 then
+                        ply:AddEquipmentItem(savedEquipment)
+                    end
+                end
+            end
+        end)
+    end
+	
+	--Random Grav Nade
+	if timer.Exists("TTTPAPRandomGravNade" .. ply:SteamID64()) then 
+		timer.Destroy("TTTPAPRandomGravNade" .. ply:SteamID64())
+		ply:SetGravity(1)
+	end
 	
 	--Common
 	if ply:HasGodMode() then
 		ply:GodDisable()
 	end
+	
+	if ply:InVehicle() then
+        ply:ExitVehicle()
+    end
 
     ply:Freeze(false)
     ply:UnLock()
@@ -1121,11 +1254,6 @@ function TriggerSkedaddledash(ply)
 
     -- Ensure passive status is set on network table
     ply:SetNWBool("HasSkedaddledash", true)
-
-    -- If currently trapped in Player Trapper, clear spectate instantly so SetPos/Spawn works
-    if ply.PAPPlayerTrapperTrapped then
-        ply:UnSpectate()
-    end
 
     -- Run the actual teleport, cleanse, and landing sequence
     ExecuteSkedaddledash(ply)
