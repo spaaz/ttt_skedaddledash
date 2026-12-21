@@ -1037,6 +1037,9 @@ end
 
 local function ShouldKeepWeapon(wep)
     if not IsValid(wep) then return false end
+
+	-- Always keep the magneto-stick
+	if wep.Kind and wep.Kind == WEAPON_CARRY then return true end
 	
 	local holdType = wep.HoldType or wep:GetHoldType()
 	local isHand = IsHandWeapon(wep)
